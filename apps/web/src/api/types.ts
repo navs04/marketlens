@@ -62,6 +62,17 @@ export interface MarketComparisonEntry {
   date: string;
 }
 
+export interface StatePriceEntry {
+  state: string;
+  medianPrice: number;
+  minPrice: number;
+  maxPrice: number;
+  markets: number;
+  latestDate: string;
+  change30dPct: number | null;
+  changeMarkets: number;
+}
+
 export interface ForecastPoint {
   forecastDate: string;
   predictedPrice: number;

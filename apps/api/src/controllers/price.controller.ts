@@ -77,10 +77,15 @@ const moversQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(10).default(5),
 });
 
-// Movers scan two windows of the whole price table, so the result is
-// cached briefly. The underlying data only changes when ingestion runs.
+const byStateQuerySchema = z.object({
+  commodityId: z.string().min(1, "commodityId is required"),
+});
+
+// Movers and by-state scans cover broad price windows, so results are cached
+// briefly; underlying data only changes when ingestion runs.
 const MOVERS_TTL_MS = 10 * 60 * 1000;
 const moversCache = new Map<string, { at: number; value: Awaited<ReturnType<typeof priceService.movers>> }>();
+const byStateCache = new Map<string, { at: number; value: Awaited<ReturnType<typeof priceService.byState>> }>();
 
 export const priceController = {
   async list(req: Request, res: Response) {
@@ -137,6 +142,18 @@ export const priceController = {
     }
     const value = await priceService.movers({ windowDays, limit });
     moversCache.set(key, { at: Date.now(), value });
+    res.json({ data: value });
+  },
+
+  async byState(req: Request, res: Response) {
+    const { commodityId } = byStateQuerySchema.parse(req.query);
+    const cached = byStateCache.get(commodityId);
+    if (cached && Date.now() - cached.at < MOVERS_TTL_MS) {
+      res.json({ data: cached.value });
+      return;
+    }
+    const value = await priceService.byState({ commodityId });
+    byStateCache.set(commodityId, { at: Date.now(), value });
     res.json({ data: value });
   },
 };

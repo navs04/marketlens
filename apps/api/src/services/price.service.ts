@@ -297,4 +297,78 @@ export const priceService = {
       .sort((a, b) => b.price - a.price)
       .slice(0, limit);
   },
+
+  /**
+   * State-level price summary for a single commodity - powers the India
+   * state tile grid map. Aggregates each market's latest daily average
+   * price by Market.state (no lat/lon required), plus a 30-day median
+   * change across markets that also reported 23-37 days prior to their
+   * latest observation. States with no reports are omitted.
+   */
+  async byState({ commodityId }: { commodityId: string }) {
+    const rows = await prisma.$queryRaw<
+      Array<{
+        state: string;
+        medianPrice: number;
+        minPrice: number;
+        maxPrice: number;
+        markets: bigint;
+        latestDate: Date;
+        change30dPct: number | null;
+        changeMarkets: bigint;
+      }>
+    >(Prisma.sql`
+      WITH market_days AS (
+        SELECT po."marketId", m."state", po."date", AVG(po."price") AS "price"
+        FROM "PriceObservation" po
+        JOIN "Market" m ON m."id" = po."marketId"
+        WHERE po."commodityId" = ${commodityId}
+        GROUP BY po."marketId", m."state", po."date"
+      ),
+      latest_market AS (
+        SELECT DISTINCT ON ("marketId")
+          "marketId", "state", "date" AS "latestDate", "price" AS "latestPrice"
+        FROM market_days
+        ORDER BY "marketId", "date" DESC
+      ),
+      prior_market AS (
+        SELECT md."marketId", AVG(md."price") AS "priorPrice"
+        FROM market_days md
+        JOIN latest_market lm ON lm."marketId" = md."marketId"
+        WHERE md."date" BETWEEN lm."latestDate" - 37 AND lm."latestDate" - 23
+        GROUP BY md."marketId"
+      ),
+      combined AS (
+        SELECT lm."state", lm."latestDate", lm."latestPrice",
+               CASE WHEN pm."priorPrice" IS NOT NULL AND pm."priorPrice" > 0
+                    THEN (lm."latestPrice" - pm."priorPrice") / pm."priorPrice" * 100
+                    ELSE NULL
+               END AS "pct30"
+        FROM latest_market lm
+        LEFT JOIN prior_market pm ON pm."marketId" = lm."marketId"
+      )
+      SELECT "state",
+             percentile_cont(0.5) WITHIN GROUP (ORDER BY "latestPrice") AS "medianPrice",
+             MIN("latestPrice") AS "minPrice",
+             MAX("latestPrice") AS "maxPrice",
+             COUNT(*) AS "markets",
+             MAX("latestDate") AS "latestDate",
+             percentile_cont(0.5) WITHIN GROUP (ORDER BY "pct30") FILTER (WHERE "pct30" IS NOT NULL) AS "change30dPct",
+             COUNT("pct30") AS "changeMarkets"
+      FROM combined
+      GROUP BY "state"
+      ORDER BY "state" ASC
+    `);
+
+    return rows.map((r) => ({
+      state: r.state,
+      medianPrice: Math.round(r.medianPrice * 100) / 100,
+      minPrice: Math.round(r.minPrice * 100) / 100,
+      maxPrice: Math.round(r.maxPrice * 100) / 100,
+      markets: Number(r.markets),
+      latestDate: r.latestDate,
+      change30dPct: r.change30dPct === null ? null : Math.round(r.change30dPct * 10) / 10,
+      changeMarkets: Number(r.changeMarkets),
+    }));
+  },
 };
