@@ -60,7 +60,7 @@ export function PriceIntelligence() {
             </StateMessage>
           ) : anomalyRows.length === 0 ? (
             <StateMessage kind="empty" title="No anomalies detected yet">
-              This fills in after the anomaly-detection job has run on enough price history. See ml/README.md.
+              This fills in once enough daily price history has been analyzed.
             </StateMessage>
           ) : (
             <div className="overflow-x-auto">
@@ -105,6 +105,9 @@ export function PriceIntelligence() {
                       </td>
                       <td className={`${td} num`}>
                         <Badge tone={a.deviationPct > 0 ? "risk" : "stable"}>
+                          <span aria-hidden="true" className="text-[9px]">
+                            {a.deviationPct > 0 ? "▲" : "▼"}
+                          </span>
                           {a.deviationPct > 0 ? "+" : ""}
                           {Math.round(a.deviationPct)}%
                         </Badge>

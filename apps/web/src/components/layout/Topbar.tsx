@@ -28,7 +28,18 @@ export function Topbar({ onMenu, onSearch }: TopbarProps) {
     const timer = setTimeout(() => setSlowStart(true), 5000);
     return () => clearTimeout(timer);
   }, [health.status]);
-  const { markets, commodities, selectedMarket, selectedCommodity, selectMarketId, selectCommodityId } = useSelection();
+  const {
+    markets,
+    marketOptions,
+    marketsFilteredByCommodity,
+    commodities,
+    selectedMarket,
+    selectedCommodity,
+    selectMarketId,
+    selectCommodityId,
+    switchedNotice,
+    dismissSwitchedNotice,
+  } = useSelection();
 
   // Shows when the DATA ends, not today's date: the dataset can be far
   // behind the calendar, and "as of today" would imply freshness it lacks.
@@ -94,15 +105,22 @@ export function Topbar({ onMenu, onSearch }: TopbarProps) {
         </label>
 
         <label className="flex min-w-0 flex-col gap-1 lg:w-56">
-          <span className="text-[11px] font-medium text-ink-muted">Market</span>
+          <span className="flex items-baseline justify-between gap-2 text-[11px] font-medium text-ink-muted">
+            <span>Market</span>
+            {marketsFilteredByCommodity && (
+              <span className="font-mono text-[10px] font-normal text-ink-faint">
+                {marketOptions.length} reporting
+              </span>
+            )}
+          </span>
           <select
             className={selectClass}
-            disabled={markets.status !== "ok"}
+            disabled={markets.status !== "ok" && marketOptions.length === 0}
             value={selectedMarket?.id ?? ""}
             onChange={(e) => selectMarketId(e.target.value)}
           >
-            {markets.status === "ok" ? (
-              markets.items.map((market) => (
+            {marketOptions.length > 0 ? (
+              marketOptions.map((market) => (
                 <option key={market.id} value={market.id}>
                   {market.name}, {market.state}
                 </option>
@@ -128,6 +146,22 @@ export function Topbar({ onMenu, onSearch }: TopbarProps) {
         {health.status === "loading" && <Badge tone="pending">{slowStart ? "Waking the server, up to a minute" : "Checking API"}</Badge>}
         {health.status === "error" && <Badge tone="risk">API unreachable</Badge>}
       </div>
+      {switchedNotice && (
+        <div
+          role="status"
+          className="flex w-full items-center justify-between gap-3 rounded-md border border-accent/25 bg-accent-soft/60 px-3 py-1.5 text-xs text-accent-strong"
+        >
+          <span>{switchedNotice}</span>
+          <button
+            type="button"
+            onClick={dismissSwitchedNotice}
+            aria-label="Dismiss notice"
+            className="shrink-0 rounded px-1.5 py-0.5 font-medium hover:bg-accent-soft"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
     </header>
   );
 }

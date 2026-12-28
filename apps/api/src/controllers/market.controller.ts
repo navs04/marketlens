@@ -7,6 +7,7 @@ const listQuerySchema = z.object({
   state: z.string().min(1).optional(),
   district: z.string().min(1).optional(),
   search: z.string().min(1).optional(),
+  commodityId: z.string().min(1).optional(),
   page: z.coerce.number().int().positive().optional(),
   pageSize: z.coerce.number().int().positive().max(100).default(25),
 });

@@ -52,9 +52,16 @@
   --color-stable: #386c49; /* was #3f7a52 (4.1:1 on stable-soft) - darkened to pass AA */
   --color-stable-soft: #dcebdf;
 
+  /* Sequential 4-step price-level scale (shared by map, calendar, and legends). */
+  --color-scale-1: #edebe5;
+  --color-scale-2: #e8cfaf;
+  --color-scale-3: #93511a;
+  --color-scale-4: #181c21;
+
   --color-chart-historical: #181c21;
   --color-chart-forecast: #b5651d;
   --color-chart-anomaly: #b23a2e;
+  --color-chart-anomaly-low: #386c49;
   --color-chart-grid: #dedfda;
 }
 

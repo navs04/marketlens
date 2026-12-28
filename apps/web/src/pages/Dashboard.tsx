@@ -1,9 +1,8 @@
 import { useSearchParams } from "react-router-dom";
 import { Card } from "../components/ui/Card";
 import { Badge } from "../components/ui/Badge";
-import { MetricCard } from "../components/ui/MetricCard";
-import { StateMessage } from "../components/ui/StateMessage";
 import { PriceTrendChart } from "../components/charts/PriceTrendChart";
+import { IndiaStateTileMap } from "../components/dashboard/IndiaStateTileMap";
 import { MoversPanel } from "../components/dashboard/MoversPanel";
 import { useSelection } from "../context/SelectionContext";
 import { useOverview } from "../hooks/useOverview";
@@ -19,46 +18,7 @@ import type { PriceRange } from "../api/types";
 
 const VALID_RANGES: PriceRange[] = ["30D", "90D", "1Y"];
 
-function formatDate(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
-}
-
-/** One bordered strip with hairline dividers instead of four separate cards. */
-function OverviewStrip() {
-  const overview = useOverview();
-
-  if (overview.status === "loading" || overview.status === "idle") {
-    return <div className="h-[68px] animate-pulse rounded-md bg-paper-sunken" aria-busy="true" aria-label="Loading overview" />;
-  }
-
-  if (overview.status === "error") {
-    return (
-      <Card>
-        <StateMessage compact kind="error" title="Couldn't load the overview" action={{ label: "Try again", onClick: overview.retry }} />
-      </Card>
-    );
-  }
-
-  const { data } = overview.data;
-  const cells: Array<{ label: string; value: string }> = [
-    { label: "Commodities tracked", value: data.commoditiesTracked.toLocaleString("en-IN") },
-    { label: "Markets tracked", value: data.marketsTracked.toLocaleString("en-IN") },
-    { label: "Latest data", value: formatDate(data.latestDataDate) },
-    { label: "Anomalies detected", value: data.anomaliesDetected.toLocaleString("en-IN") },
-  ];
-
-  return (
-    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line md:grid-cols-4">
-      {cells.map((cell) => (
-        <div key={cell.label} className="bg-paper-raised px-4 py-3">
-          <dt className="text-xs text-ink-muted">{cell.label}</dt>
-          <dd className="mt-0.5 font-mono text-lg font-medium text-ink">{cell.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
+const trendGlyph = { up: "▲", down: "▼", flat: "→" } as const;
 
 export function Dashboard() {
   const { selectedMarket, selectedCommodity, markets, commodities } = useSelection();
@@ -75,6 +35,7 @@ export function Dashboard() {
 
   const pair = { marketId: selectedMarket?.id ?? null, commodityId: selectedCommodity?.id ?? null };
 
+  const overview = useOverview();
   const summary = usePriceSummary(pair);
   const series = usePriceSeries(pair, range);
   const seriesPoints = series.status === "ok" ? series.data.data.points : [];
@@ -88,91 +49,119 @@ export function Dashboard() {
   const nothingSelected = !selectedMarket || !selectedCommodity;
   const subject = nothingSelected ? "" : `${selectedCommodity.name}, ${selectedMarket.name}, ${selectedMarket.state}`;
 
-  const chartStatus =
-    series.status === "error" ? "error" : series.status === "ok" ? "ready" : "loading";
+  const chartStatus = series.status === "error" ? "error" : series.status === "ok" ? "ready" : "loading";
 
   return (
-    <div className="flex flex-col gap-6">
-      <OverviewStrip />
+    <div className="flex flex-col gap-5">
+      {/* Unified editorial hero header: title + dataset dateline left, headline KPIs right */}
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-line pb-3.5">
+        <div className="min-w-0">
+          {stillLoadingSelection ? (
+            <div className="h-8 w-72 animate-pulse rounded bg-paper-sunken" />
+          ) : nothingSelected ? (
+            <h1 className="font-display text-2xl font-semibold text-ink">Select a commodity and market to begin</h1>
+          ) : (
+            <h1 className="font-display text-2xl font-semibold leading-tight text-ink">
+              {selectedCommodity.name}
+              <span className="text-ink-muted"> in </span>
+              {selectedMarket.name}, {selectedMarket.state}
+            </h1>
+          )}
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-ink-muted">
+            {overview.status === "ok" ? (
+              <>
+                <span>{overview.data.data.commoditiesTracked.toLocaleString("en-IN")} commodities</span>
+                <span aria-hidden="true">·</span>
+                <span>{overview.data.data.marketsTracked.toLocaleString("en-IN")} markets</span>
+                <span aria-hidden="true">·</span>
+                <span>{overview.data.data.anomaliesDetected.toLocaleString("en-IN")} anomalies</span>
+              </>
+            ) : overview.status === "error" ? (
+              <button type="button" onClick={overview.retry} className="text-risk underline underline-offset-2">
+                Couldn't load overview stats — retry
+              </button>
+            ) : (
+              <span className="inline-block h-3 w-56 animate-pulse rounded bg-paper-sunken" />
+            )}
+          </div>
+        </div>
 
-      <div>
-        {stillLoadingSelection ? (
-          <div className="h-8 w-72 animate-pulse rounded bg-paper-sunken" />
-        ) : nothingSelected ? (
-          <h1 className="font-display text-2xl font-semibold text-ink">Select a commodity and market to begin</h1>
-        ) : (
-          <h1 className="font-display text-2xl font-semibold text-ink">
-            {selectedCommodity.name}
-            <span className="text-ink-muted"> in </span>
-            {selectedMarket.name}, {selectedMarket.state}
-          </h1>
-        )}
-      </div>
+        {/* Inline headline readings (Bloomberg/FT density — frees ~160px above the fold) */}
+        <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-2 sm:gap-x-7">
+          <div>
+            <dt className="text-[11px] font-medium text-ink-muted">Current price</dt>
+            {summary.status === "ok" ? (
+              <dd className="flex items-baseline gap-1.5">
+                <span className="font-mono text-2xl font-medium text-ink">
+                  ₹{Math.round(summary.data.data.currentPrice).toLocaleString("en-IN")}
+                </span>
+                <span className="text-[11px] text-ink-faint">/ quintal</span>
+              </dd>
+            ) : summary.status === "error" && summary.notFound ? (
+              <dd className="font-mono text-lg text-ink-faint">—</dd>
+            ) : (
+              <dd className="mt-1 h-6 w-20 animate-pulse rounded bg-paper-sunken" />
+            )}
+          </div>
 
-      {/* Hero row: current price, deviation from baseline, spike risk */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {summary.status === "ok" ? (
-          <MetricCard
-            label="Current price"
-            emphasis
-            value={`₹${Math.round(summary.data.data.currentPrice).toLocaleString("en-IN")}`}
-            unit={`per quintal, ${formatDate(summary.data.data.currentDate)}`}
-          />
-        ) : summary.status === "error" && summary.notFound ? (
-          <MetricCard label="Current price" emphasis unavailableReason="No data for this pair yet" />
-        ) : (
-          <Card emphasis className="p-5">
-            <p className="text-xs font-medium text-ink-muted">Current price</p>
-            <div className="mt-2 h-8 w-24 animate-pulse rounded bg-paper-sunken" />
-          </Card>
-        )}
+          <div>
+            <dt className="text-[11px] font-medium text-ink-muted">
+              {summary.status === "ok" ? `Vs. ${summary.data.data.windowDays}d avg` : "Vs. avg"}
+            </dt>
+            {summary.status === "ok" ? (
+              <dd
+                className={`font-mono text-2xl font-medium ${
+                  Math.abs(summary.data.data.deviationPct) < 5
+                    ? "text-ink"
+                    : summary.data.data.deviationPct > 0
+                      ? "text-risk"
+                      : "text-stable"
+                }`}
+              >
+                <span aria-hidden="true" className="mr-0.5 text-sm">
+                  {trendGlyph[summary.data.data.trend]}
+                </span>
+                {summary.data.data.deviationPct > 0 ? "+" : ""}
+                {summary.data.data.deviationPct}%
+              </dd>
+            ) : summary.status === "error" && summary.notFound ? (
+              <dd className="font-mono text-lg text-ink-faint">—</dd>
+            ) : (
+              <dd className="mt-1 h-6 w-16 animate-pulse rounded bg-paper-sunken" />
+            )}
+          </div>
 
-        {summary.status === "ok" ? (
-          <MetricCard
-            label={`Vs. ${summary.data.data.windowDays}-day average`}
-            value={`${summary.data.data.deviationPct > 0 ? "+" : ""}${summary.data.data.deviationPct}%`}
-            trend={summary.data.data.trend}
-            trendTone={
-              Math.abs(summary.data.data.deviationPct) < 5
-                ? "neutral"
-                : summary.data.data.deviationPct > 0
-                  ? "risk"
-                  : "stable"
-            }
-            helper={`Baseline ₹${Math.round(summary.data.data.baselineAverage).toLocaleString("en-IN")}, based on ${summary.data.data.dataPointsInWindow} day${summary.data.data.dataPointsInWindow === 1 ? "" : "s"}`}
-          />
-        ) : summary.status === "error" && summary.notFound ? (
-          <MetricCard label="Vs. historical average" unavailableReason="No data for this pair yet" />
-        ) : (
-          <Card className="p-5">
-            <p className="text-xs font-medium text-ink-muted">Vs. historical average</p>
-            <div className="mt-2 h-8 w-24 animate-pulse rounded bg-paper-sunken" />
-          </Card>
-        )}
+          <div>
+            <dt className="text-[11px] font-medium text-ink-muted">
+              {spikeRisk.status === "ok" && spikeRisk.data.data
+                ? `Spike risk (${spikeRisk.data.data.horizonDays}d)`
+                : "Spike risk"}
+            </dt>
+            {spikeRisk.status === "ok" && spikeRisk.data.data ? (
+              <dd className="flex flex-col">
+                <span
+                  className={`font-mono text-2xl font-medium ${
+                    spikeRisk.data.data.riskProbability >= 0.6
+                      ? "text-risk"
+                      : spikeRisk.data.data.riskProbability >= 0.3
+                        ? "text-ink"
+                        : "text-stable"
+                  }`}
+                >
+                  {Math.round(spikeRisk.data.data.riskProbability * 100)}%
+                </span>
+                <span className="text-[10px] leading-tight text-ink-faint">Rule-based heuristic</span>
+              </dd>
+            ) : spikeRisk.status === "ok" || (spikeRisk.status === "error" && spikeRisk.notFound) ? (
+              <dd className="font-mono text-lg text-ink-faint">—</dd>
+            ) : (
+              <dd className="mt-1 h-6 w-14 animate-pulse rounded bg-paper-sunken" />
+            )}
+          </div>
+        </dl>
+      </header>
 
-        {spikeRisk.status === "ok" && spikeRisk.data.data ? (
-          <MetricCard
-            label={`Spike risk (${spikeRisk.data.data.horizonDays}-day)`}
-            value={`${Math.round(spikeRisk.data.data.riskProbability * 100)}%`}
-            trendTone={
-              spikeRisk.data.data.riskProbability >= 0.6
-                ? "risk"
-                : spikeRisk.data.data.riskProbability >= 0.3
-                  ? "neutral"
-                  : "stable"
-            }
-            helper="Rule-based heuristic, not a trained classifier"
-          />
-        ) : spikeRisk.status === "ok" || (spikeRisk.status === "error" && spikeRisk.notFound) ? (
-          <MetricCard label="Spike risk" unavailableReason="Needs more price history" />
-        ) : (
-          <Card className="p-5">
-            <p className="text-xs font-medium text-ink-muted">Spike risk</p>
-            <div className="mt-2 h-8 w-24 animate-pulse rounded bg-paper-sunken" />
-          </Card>
-        )}
-      </div>
-
+      {/* Full-width unified hero visualization (Timeline | Ring | Calendar) */}
       <PriceTrendChart
         status={chartStatus}
         stale={series.status === "ok" && Boolean(series.stale)}
@@ -183,11 +172,19 @@ export function Dashboard() {
         range={range}
         onRangeChange={setRange}
         subject={subject}
+        pair={pair}
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      {/* Full-width India hex cartogram + linked spread strip */}
+      <IndiaStateTileMap
+        commodityId={selectedCommodity?.id ?? null}
+        commodityName={selectedCommodity?.name ?? null}
+        selectedMarketState={selectedMarket?.state ?? null}
+      />
+
+      {/* Below the fold: AI analyst note, model evaluation, and biggest movers */}
+      <div className="grid gap-6 pt-2 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">
-          {/* AI interpretation: styled as an analyst note, not a chat bubble */}
           <Card className="border-l-2 border-l-ink p-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-xs font-medium text-ink-muted">AI interpretation</h2>

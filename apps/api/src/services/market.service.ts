@@ -12,12 +12,14 @@ export const marketService = {
     state,
     district,
     search,
+    commodityId,
     page,
     pageSize = 25,
-  }: { state?: string; district?: string; search?: string; page?: number; pageSize?: number } = {}) {
+  }: { state?: string; district?: string; search?: string; commodityId?: string; page?: number; pageSize?: number } = {}) {
     const where: Prisma.MarketWhereInput = {
       ...(state ? { state } : {}),
       ...(district ? { district } : {}),
+      ...(commodityId ? { priceObservations: { some: { commodityId } } } : {}),
       ...(search
         ? {
             OR: [

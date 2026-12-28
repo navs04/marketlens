@@ -74,10 +74,6 @@ export function Sidebar({ open, isDesktop, onClose }: SidebarProps) {
             </NavLink>
           ))}
         </nav>
-
-        <div className="mt-auto px-3 pt-6 text-xs text-ink-faint">
-          <p>Development build</p>
-        </div>
       </aside>
     </>
   );
