@@ -1,8 +1,12 @@
 # MarketLens
 
-Hyperlocal market price intelligence and spike prediction, built on real Agmarknet / data.gov.in mandi price data.
+**Hyperlocal Market Price intelligence for Indian agricultural markets (mandis) — built on real Agmarknet / data.gov.in price data.**
 
-ML models produce every number (forecasts, anomaly scores, risk scores). An LLM is only ever asked to explain those numbers in plain language, and it never produces them. If no LLM key is configured, the app falls back to a deterministic explanation built from the same data.
+MarketLens turns raw daily mandi reports into a fast, editorial-grade workbench for exploring price swings, spotting unusual spikes, and scanning 7-day forecasts with uncertainty bounds. It ships bespoke zero-dependency SVG visualizations: a daily **range-rod seismograph** paired with a live price-density histogram, a **radial calendar ring**, a **1-year price heatmap**, and an interlocking **India state hex cartogram**.
+
+Every number on screen — forecasts, anomaly flags, and spike-risk scores — comes from deterministic data pipelines and statistical models. An LLM is only ever asked to explain those stored numbers in plain language (with a deterministic fallback when no LLM key is configured).
+
+![MarketLens overview featuring the range-rod seismograph and price-density profile](docs/screenshots/overview.jpg)
 
 ## What it does
 
@@ -11,17 +15,18 @@ ML models produce every number (forecasts, anomaly scores, risk scores). An LLM 
 - **ML pipeline (Python)**: rolling z-score anomaly detection, forecasting (naive vs. linear trend, evaluated on a time-ordered held-out split with MAE/RMSE), and a transparent spike-risk score.
 - **AI explanations**: structured numbers in, plain-language text out, with a deterministic fallback.
 - **Dashboard**:
-  - overview stats and a per-commodity/market price chart (30D / 90D / 1Y)
-  - the forecast's uncertainty band, a min/max range band, and anomaly markers sized by deviation
-  - biggest movers
-  - market comparison with sparklines
-  - a price-intelligence feed
-  - market detail pages
-- **Navigation**: the selected market, commodity, and chart range live in the URL, so refresh, back/forward, and shared links work. `Ctrl+K` opens a command palette to jump to any market, commodity, or page. The sidebar collapses into a drawer on small screens.
+  - unified hero header with overview counts and inline headline readings (`Current price`, vs. baseline average, and heuristic spike risk)
+  - **`Price spread & density`** hero visualization with three modes (`Timeline | Ring | Calendar`) built as custom SVGs (no charting library):
+    - **Timeline**: daily min–max range-rod seismograph, anomaly deviation stems anchored to expected prices, hatched 7-day forecast uncertainty brackets, and a right-edge price-density histogram with IQR (`P25–P75`) and a live sliding percentile needle (`Pxx`)
+    - **Ring**: radial calendar dial (`1Y` anchored by day-of-year; `30D`/`90D` open dial) with live center readout and calibration rail
+    - **Calendar**: 1-year daily price heatmap with toggleable anomaly rings and roving arrow-key navigation
+  - **India price atlas**: interlocking pointy-top hex cartogram (`Median price` / `30d change`), etched market-depth bars, dashed inner edges for thin samples (`<3` markets), linked horizontal spread dot plot, and click-through to Compare
+  - biggest movers, market comparison with sparklines, price-intelligence feed, and market detail pages
+- **Navigation**: the selected market, commodity, and chart range live in the URL, so refresh, back/forward, and shared links work. The Market dropdown scopes automatically to markets reporting the selected commodity (with a safe fallback notice if switching leaves an unreported pair). `Ctrl+K` opens a command palette to jump to any market, commodity, or page. The sidebar collapses into a drawer on small screens.
 
 ## Stack
 
-React, TypeScript, Vite, Tailwind CSS 4, Recharts / Express 5, TypeScript, Prisma 6, PostgreSQL / Python (pandas, scikit-learn, SQLAlchemy)
+React 19, TypeScript, Vite, Tailwind CSS 4, custom SVG visualizations / Express 5, TypeScript, Prisma 6, PostgreSQL / Python (pandas, scikit-learn, SQLAlchemy)
 
 ## Prerequisites
 
@@ -113,10 +118,11 @@ All routes are under `/api/v1`.
 |---|---|
 | `GET /health` | Liveness and database check |
 | `GET /overview` | Dashboard summary counts and the latest data date |
-| `GET /markets`, `/markets/states`, `/markets/:id`, `/markets/:id/commodities` | Markets. Add `page` / `pageSize` for server-side pagination; `search` matches name, state, or district |
+| `GET /markets`, `/markets/states`, `/markets/:id`, `/markets/:id/commodities` | Markets. Supports optional `commodityId` filter (scopes to reporting markets), `page` / `pageSize` server-side pagination, and `search` (matches name, state, or district) |
 | `GET /commodities`, `/commodities/:id` | Commodities |
 | `GET /prices` | Raw price rows (filter by market, commodity, state, district, date range) |
 | `GET /prices/series` | One averaged price per day for a market and commodity, over `range=30D\|90D\|1Y`, anchored to that pair's latest date |
+| `GET /prices/by-state` | State-level median price, min/max spread, market count, and 30-day change for a `commodityId` (powers the India hex cartogram; cached 10 min) |
 | `GET /prices/latest`, `/prices/summary`, `/prices/compare` | Latest price, baseline analytics (same daily series as the chart), cross-market comparison |
 | `GET /prices/sparklines` | Recent daily series for many `marketId:commodityId` pairs in one query |
 | `GET /prices/movers` | Biggest commodity-level price moves (definition in `docs/architecture-decisions.md`) |
@@ -152,12 +158,13 @@ Full reasoning is in `docs/architecture-decisions.md`. The short version:
 - **Forecasting compares two simple baselines** and uses whichever wins on held-out data. A more complex model is only justified once the data volume supports it.
 - **Prices are per-quintal modal prices.** The source publishes no unit field, so "per quintal" is an explicit, documented assumption.
 - **Charts show a daily average across varieties**, matching what the ML jobs score, so anomaly dates and forecasts line up with what is plotted.
-- **The UI shows only stored values.** Forecast bands come from stored bounds, anomaly tooltips from stored scores, and nothing is generated client-side. If a value isn't stored (z-scores, for example), it isn't shown.
+- **Custom SVG visualizations instead of a charting library:** replacing Recharts with hand-built responsive SVGs enabled the range-rod + synchronized density profile, radial calendar dial, and hex cartogram while cutting the Dashboard JS chunk by ~84% gzipped (`121.4 kB → 19.3 kB`).
+- **The UI shows only stored values** (plus exact empirical summaries derived from the visible series, such as percentiles and IQR). Forecast bands come from stored bounds, anomaly tooltips from stored scores, and nothing is fabricated client-side. If a value isn't stored (z-scores, for example), it isn't shown.
 
 ## Known limitations
 
 - The tooltip does not show z-scores: the ML job computes them but does not store them.
-- Market and commodity selectors are plain dropdowns over the full lists. With thousands of markets, the command palette (`Ctrl+K`) is the faster way to find one.
+- The `Market` dropdown is filtered to markets that report the selected commodity, while `Commodity` lists all commodities; with large datasets, the command palette (`Ctrl+K`) is still the fastest way to jump around.
 - ML jobs run manually. Scheduling is not set up.
 - No automated test suite is committed. Features were verified with throwaway harnesses against a real PostgreSQL (see `docs/architecture-decisions.md`), but those depend on a local sandbox setup and are not part of the repo.
 - Medicines (NPPA) and LPG data sources from the original plan are not implemented.
