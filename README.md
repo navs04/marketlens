@@ -6,8 +6,6 @@ MarketLens turns raw daily mandi reports into a fast, editorial-grade workbench 
 
 Every number on screen — forecasts, anomaly flags, and spike-risk scores — comes from deterministic data pipelines and statistical models. An LLM is only ever asked to explain those stored numbers in plain language (with a deterministic fallback when no LLM key is configured).
 
-![MarketLens overview featuring the range-rod seismograph and price-density profile](docs/screenshots/overview.jpg)
-
 ## What it does
 
 - **Real data pipeline**: ingests mandi prices from the data.gov.in API, or from a downloaded CSV when the API is unreachable. Validates, normalizes, deduplicates, and rejects bad records with a logged reason.
